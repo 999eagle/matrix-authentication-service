@@ -15,7 +15,11 @@ use mas_axum_utils::{
 };
 use mas_data_model::{BoxClock, BoxRng};
 use mas_router::{PostAuthAction, UrlBuilder};
-use mas_storage::{BoxRepository, RepositoryAccess, user::UserEmailRepository};
+use mas_storage::{
+    BoxRepository, RepositoryAccess,
+    queue::{QueueJobRepositoryExt as _, SendEmailAuthenticationCodeJob},
+    user::UserEmailRepository,
+};
 use mas_templates::{
     FieldError, RegisterStepsVerifyEmailContext, RegisterStepsVerifyEmailFormField,
     TemplateContext, Templates, ToFormState,
@@ -93,6 +97,17 @@ pub(crate) async fn get(
             "Email authentication already completed"
         )));
     }
+
+    // Schedule a job to verify the email
+    // TODO: first check whether a valid code already exists (maybe also move this into the worker?)
+    repo.queue_job()
+        .schedule_job(
+            &mut rng,
+            &clock,
+            SendEmailAuthenticationCodeJob::new(&email_authentication, locale.to_string()),
+        )
+        .await?;
+    repo.save().await?;
 
     let ctx = RegisterStepsVerifyEmailContext::new(email_authentication)
         .with_csrf(csrf_token.form_value())

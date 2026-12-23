@@ -22,7 +22,6 @@ use mas_policy::Policy;
 use mas_router::UrlBuilder;
 use mas_storage::{
     BoxRepository, RepositoryAccess,
-    queue::{QueueJobRepositoryExt as _, SendEmailAuthenticationCodeJob},
     upstream_oauth2::UpstreamOAuthProviderRepository as _,
     user::{UserEmailRepository, UserRepository},
 };
@@ -279,15 +278,6 @@ pub(super) async fn register(
         let user_email_authentication = repo
             .user_email()
             .add_authentication_for_registration(&mut *rng, clock, email, &registration)
-            .await?;
-
-        // Schedule a job to verify the email
-        repo.queue_job()
-            .schedule_job(
-                &mut *rng,
-                clock,
-                SendEmailAuthenticationCodeJob::new(&user_email_authentication, locale.to_string()),
-            )
             .await?;
 
         repo.user_registration()
